@@ -111,11 +111,13 @@ document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{
 });
 
 // audio
-const audio=new Audio('music.mp3');audio.loop=true;audio.preload='auto';
+const audio=new Audio('music.mp3');audio.preload='auto';
 let playing=false;
+audio.addEventListener('ended',()=>{playing=false;statusEl.textContent='ハートのボタンを押すと音楽が流れます';});
 function toggle(){
-  if(playing){audio.pause();playing=false;statusEl.textContent='停止中';}
-  else{audio.play().then(()=>{playing=true;statusEl.textContent='再生中';}).catch(()=>{statusEl.textContent='music.mp3 を再生できませんでした';});}
+  // ボタンを押すたびに、最初から再生し直す
+  audio.pause();audio.currentTime=0;
+  audio.play().then(()=>{playing=true;statusEl.textContent='再生中';}).catch(()=>{playing=false;statusEl.textContent='music.mp3 を再生できませんでした';});
 }
 
 // interaction
