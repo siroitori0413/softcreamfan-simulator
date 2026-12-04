@@ -11,7 +11,7 @@
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:var(--fg);background:linear-gradient(135deg,var(--bg1),var(--bg2));overflow:hidden}
-#wrap{position:relative;height:100%}
+#wrap{position:relative;height:100%;min-height:100vh;min-height:100dvh}
 canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
 header{position:absolute;top:12px;left:0;right:0;text-align:center;pointer-events:none}
 h1{margin:0;font-size:1.4rem}
@@ -20,11 +20,15 @@ footer{position:absolute;bottom:14px;left:0;right:0;display:flex;flex-direction:
 .row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 button{border:0;border-radius:999px;padding:8px 16px;background:var(--chip);color:var(--fg);font:inherit;font-size:.9rem;cursor:pointer;backdrop-filter:blur(6px)}
 button.on{outline:2px solid var(--accent)}
+#fallback{display:none;position:absolute;inset:0;align-items:center;justify-content:center;padding:24px;z-index:5}
+#fallback .box{max-width:340px;background:var(--chip);backdrop-filter:blur(6px);border-radius:16px;padding:20px;text-align:center;line-height:1.6;font-size:.95rem}
+#fallback button{margin-top:12px;background:var(--accent);color:#fff}
 </style>
 </head>
 <body>
 <div id="wrap">
   <canvas id="c"></canvas>
+  <div id="fallback"><div class="box">3Dモデルを表示できませんでした。<br>お使いのブラウザでは動作しない場合があります。別のブラウザ(iPhone は Safari)でこのページを開き直してください。<br><button id="copyUrl">URLをコピー</button></div></div>
   <header><h1>ソフトクリームファン</h1><p id="status">ハートのボタンを押すと音楽が流れます</p></header>
   <footer>
     <div class="row">
@@ -34,9 +38,27 @@ button.on{outline:2px solid var(--accent)}
     </div>
   </footer>
 </div>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+window.__rendered=false;
+window.showFallback=function(){var f=document.getElementById('fallback');if(f)f.style.display='flex';};
+window.addEventListener('error',function(e){
+  var el=document.getElementById('status');if(el)el.textContent='エラー: '+e.message;
+  if(!window.__rendered)window.showFallback();
+});
+setTimeout(function(){if(!window.__rendered)window.showFallback();},6000);
+</script>
+<script src="three.min.js"></script>
+<script>
+if(typeof THREE==='undefined'){document.getElementById('status').textContent='エラー: three.min.js を読み込めませんでした';window.showFallback();}
+</script>
 <script>
 const canvas=document.getElementById('c'),statusEl=document.getElementById('status');
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();window.showFallback();});
+document.getElementById('copyUrl').onclick=()=>{
+  const b=document.getElementById('copyUrl');
+  try{navigator.clipboard.writeText(location.href).then(()=>{b.textContent='コピーしました';},()=>{b.textContent='コピーできませんでした';});}
+  catch(e){b.textContent='コピーできませんでした';}
+};
 const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
 renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 const scene=new THREE.Scene();
@@ -147,14 +169,18 @@ canvas.addEventListener('pointerup',e=>{
 });
 canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(5,Math.min(14,zoom+e.deltaY*0.01));},{passive:false});
 
+let lastW=0,lastH=0;
 function resize(){
   const w=canvas.clientWidth,h=canvas.clientHeight;
+  if(!w||!h)return;
+  lastW=w;lastH=h;
   renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
 }
 addEventListener('resize',resize);resize();
 
 let spin=0,last=performance.now();
 function loop(now){
+  if(canvas.clientWidth!==lastW||canvas.clientHeight!==lastH)resize();
   const dt=(now-last)/1000;last=now;
   spin+=((playing?14:0)-spin)*Math.min(dt*3,1);
   blades.rotation.z-=spin*dt;
@@ -164,6 +190,7 @@ function loop(now){
   model.position.y=-0.8+Math.sin(now/900)*0.03;
   camera.position.z=zoom*(canvas.clientWidth<canvas.clientHeight?1.35:1);
   renderer.render(scene,camera);
+  if(!window.__rendered){window.__rendered=true;document.getElementById('fallback').style.display='none';}
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
