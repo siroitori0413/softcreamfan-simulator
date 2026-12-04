@@ -115,8 +115,13 @@ const audio=new Audio('music.mp3');audio.preload='auto';
 let playing=false;
 audio.addEventListener('ended',()=>{playing=false;statusEl.textContent='ハートのボタンを押すと音楽が流れます';});
 function toggle(){
-  // ボタンを押すたびに、最初から再生し直す
-  audio.pause();audio.currentTime=0;
+  if(playing){
+    // 再生中に押したら停止
+    audio.pause();playing=false;statusEl.textContent='停止中';
+    return;
+  }
+  // 停止中に押したら、常に最初から再生
+  audio.currentTime=0;
   audio.play().then(()=>{playing=true;statusEl.textContent='再生中';}).catch(()=>{playing=false;statusEl.textContent='music.mp3 を再生できませんでした';});
 }
 
