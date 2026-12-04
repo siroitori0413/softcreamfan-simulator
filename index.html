@@ -1,0 +1,165 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ソフトクリームファン 3D</title>
+<style>
+:root{--bg1:#fff4f6;--bg2:#e6f6f2;--fg:#5a3d4a;--chip:#ffffffcc;--accent:#e8708f;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg1:#2b2230;--bg2:#1f2f33;--fg:#f3e3ea;--chip:#ffffff22;--accent:#ff8fb0;color-scheme:dark}}
+:root[data-theme="dark"]{--bg1:#2b2230;--bg2:#1f2f33;--fg:#f3e3ea;--chip:#ffffff22;--accent:#ff8fb0;color-scheme:dark}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font-family:"Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;color:var(--fg);background:linear-gradient(135deg,var(--bg1),var(--bg2));overflow:hidden}
+#wrap{position:relative;height:100%}
+canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab}
+header{position:absolute;top:12px;left:0;right:0;text-align:center;pointer-events:none}
+h1{margin:0;font-size:1.4rem}
+#status{margin:4px 0 0;font-size:.85rem;opacity:.8}
+footer{position:absolute;bottom:14px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+button{border:0;border-radius:999px;padding:8px 16px;background:var(--chip);color:var(--fg);font:inherit;font-size:.9rem;cursor:pointer;backdrop-filter:blur(6px)}
+button.on{outline:2px solid var(--accent)}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <header><h1>ソフトクリームファン</h1><p id="status">ハートのボタンを押すと音楽が流れます</p></header>
+  <footer>
+    <div class="row">
+      <button data-c="0" class="on">ストロベリーピンク</button>
+      <button data-c="1">ペパーミントブルー</button>
+      <button data-c="2">バニラホワイト</button>
+    </div>
+  </footer>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+const canvas=document.getElementById('c'),statusEl=document.getElementById('status');
+const renderer=new THREE.WebGLRenderer({canvas,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));
+const scene=new THREE.Scene();
+const camera=new THREE.PerspectiveCamera(35,1,0.1,50);
+camera.position.set(0,0.2,9);
+scene.add(new THREE.HemisphereLight(0xffffff,0xffd9e3,0.9));
+const dl=new THREE.DirectionalLight(0xffffff,0.8);dl.position.set(3,5,6);scene.add(dl);
+
+// waffle texture
+const tc=document.createElement('canvas');tc.width=tc.height=128;
+const g=tc.getContext('2d');g.fillStyle='#f4b83a';g.fillRect(0,0,128,128);
+g.strokeStyle='#d98f1c';g.lineWidth=6;
+for(let i=-128;i<256;i+=32){g.beginPath();g.moveTo(i,0);g.lineTo(i+128,128);g.stroke();g.beginPath();g.moveTo(i+128,0);g.lineTo(i,128);g.stroke();}
+const tex=new THREE.CanvasTexture(tc);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.repeat.set(8,3);
+
+const model=new THREE.Group();scene.add(model);
+
+// cone (tip down)
+const cone=new THREE.Mesh(new THREE.CylinderGeometry(0.95,0.4,2.0,48,1,true),new THREE.MeshStandardMaterial({map:tex,roughness:.7,side:THREE.DoubleSide}));
+cone.position.y=-0.4;model.add(cone);
+const cap=new THREE.Mesh(new THREE.CircleGeometry(0.4,40),new THREE.MeshStandardMaterial({color:0xd98f1c,roughness:.7}));
+cap.rotation.x=Math.PI/2;cap.position.y=-1.4;model.add(cap);
+
+// cream layers
+const creamMat=new THREE.MeshStandardMaterial({color:0xf7b3c8,roughness:.45});
+[[0.75,1.12,0.55],[1.3,0.97,0.55],[1.78,0.78,0.55],[2.16,0.55,0.5]].forEach(([y,r,s],i)=>{
+  const m=new THREE.Mesh(new THREE.SphereGeometry(r,40,24),creamMat);
+  m.scale.y=s;m.position.set(0.03*(i%2?1:-1),y,0);model.add(m);
+});
+const tip=new THREE.Group();
+tip.add(new THREE.Mesh(new THREE.CylinderGeometry(0.1,0.32,0.6,32),creamMat));
+const tipTop=new THREE.Mesh(new THREE.SphereGeometry(0.1,24,16),creamMat);tipTop.position.y=0.3;tip.add(tipTop);
+tip.position.set(0.05,2.55,0);tip.rotation.z=-0.2;model.add(tip);
+
+// fan opening
+const ringMat=new THREE.MeshStandardMaterial({color:0xf08aa6,roughness:.5});
+const fanY=1.3,fanZ=0.97;
+const ring=new THREE.Mesh(new THREE.TorusGeometry(0.4,0.07,16,40),ringMat);ring.position.set(0,fanY,fanZ);model.add(ring);
+const disc=new THREE.Mesh(new THREE.CircleGeometry(0.4,40),new THREE.MeshStandardMaterial({color:0x6b4a55,roughness:.8}));
+disc.position.set(0,fanY,fanZ-0.03);model.add(disc);
+const blades=new THREE.Group();blades.position.set(0,fanY,fanZ);model.add(blades);
+for(let i=0;i<12;i++){
+  const b=new THREE.Mesh(new THREE.BoxGeometry(0.34,0.04,0.05),ringMat);
+  const a=i/12*Math.PI*2;b.position.set(Math.cos(a)*0.21,Math.sin(a)*0.21,0);b.rotation.z=a;blades.add(b);
+}
+const hub=new THREE.Mesh(new THREE.CylinderGeometry(0.07,0.07,0.08,20),ringMat);hub.rotation.x=Math.PI/2;blades.add(hub);
+
+// speaker holes
+const dotMat=new THREE.MeshStandardMaterial({color:0x6a4a1a,roughness:.9});
+for(let r=0;r<3;r++)for(let c=0;c<3;c++){
+  const x=-0.14+c*0.14,y=-0.15+r*0.13,rad=0.4+0.55*(y+1.4)/2.0;
+  const d=new THREE.Mesh(new THREE.SphereGeometry(0.028,10,8),dotMat);
+  d.position.set(x,y,Math.sqrt(Math.max(rad*rad-x*x,0.01)));model.add(d);
+}
+
+// heart button
+const hs=new THREE.Shape();
+hs.moveTo(0,-0.3);hs.bezierCurveTo(-0.55,0.05,-0.3,0.45,0,0.2);hs.bezierCurveTo(0.3,0.45,0.55,0.05,0,-0.3);
+const heartMat=new THREE.MeshStandardMaterial({color:0xffc928,roughness:.4});
+const heart=new THREE.Mesh(new THREE.ExtrudeGeometry(hs,{depth:0.1,bevelEnabled:true,bevelSize:0.02,bevelThickness:0.02,bevelSegments:3}),heartMat);
+heart.name='button';heart.scale.setScalar(0.45);
+const btnGroup=new THREE.Group();btnGroup.position.set(0,-0.5,0.65);btnGroup.rotation.x=-0.27;
+btnGroup.add(heart);model.add(btnGroup);
+const base=new THREE.Mesh(new THREE.CylinderGeometry(0.16,0.16,0.03,28),new THREE.MeshStandardMaterial({color:0xe8a800,roughness:.5}));
+base.rotation.x=Math.PI/2;base.position.z=0.0;base.name='button';btnGroup.add(base);
+
+// color variants
+const variants=[[0xf7b3c8,0xf08aa6],[0xa9dcea,0x7fc6cf],[0xfbf6ec,0xe9d9bf]];
+document.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{
+  document.querySelectorAll('[data-c]').forEach(x=>x.classList.remove('on'));b.classList.add('on');
+  const v=variants[+b.dataset.c];creamMat.color.setHex(v[0]);ringMat.color.setHex(v[1]);
+});
+
+// audio
+const audio=new Audio('music.mp3');audio.loop=true;audio.preload='auto';
+let playing=false;
+function toggle(){
+  if(playing){audio.pause();playing=false;statusEl.textContent='停止中';}
+  else{audio.play().then(()=>{playing=true;statusEl.textContent='再生中';}).catch(()=>{statusEl.textContent='music.mp3 を再生できませんでした';});}
+}
+
+// interaction
+let rotY=0.4,rotX=0.05,zoom=9,drag=null,pressT=0;
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();
+canvas.addEventListener('pointerdown',e=>{drag={x:e.clientX,y:e.clientY,moved:0};canvas.setPointerCapture(e.pointerId);canvas.style.cursor='grabbing';});
+canvas.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.moved+=Math.abs(dx)+Math.abs(dy);
+  rotY+=dx*0.01;rotX=Math.max(-0.6,Math.min(0.6,rotX+dy*0.005));drag.x=e.clientX;drag.y=e.clientY;
+});
+canvas.addEventListener('pointerup',e=>{
+  canvas.style.cursor='grab';
+  if(drag&&drag.moved<6){
+    const r=canvas.getBoundingClientRect();
+    mouse.set((e.clientX-r.left)/r.width*2-1,-(e.clientY-r.top)/r.height*2+1);
+    ray.setFromCamera(mouse,camera);
+    const hit=ray.intersectObjects([heart,base],false)[0];
+    if(hit){pressT=1;toggle();}
+  }
+  drag=null;
+});
+canvas.addEventListener('wheel',e=>{e.preventDefault();zoom=Math.max(5,Math.min(14,zoom+e.deltaY*0.01));},{passive:false});
+
+function resize(){
+  const w=canvas.clientWidth,h=canvas.clientHeight;
+  renderer.setSize(w,h,false);camera.aspect=w/h;camera.updateProjectionMatrix();
+}
+addEventListener('resize',resize);resize();
+
+let spin=0,last=performance.now();
+function loop(now){
+  const dt=(now-last)/1000;last=now;
+  spin+=((playing?14:0)-spin)*Math.min(dt*3,1);
+  blades.rotation.z-=spin*dt;
+  pressT=Math.max(0,pressT-dt*6);
+  btnGroup.position.z=0.65-0.04*pressT;
+  model.rotation.y=rotY;model.rotation.x=rotX;
+  model.position.y=-0.8+Math.sin(now/900)*0.03;
+  camera.position.z=zoom*(canvas.clientWidth<canvas.clientHeight?1.35:1);
+  renderer.render(scene,camera);
+  requestAnimationFrame(loop);
+}
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
